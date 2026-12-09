@@ -33,7 +33,7 @@ st.subheader("Revenue by category")
 st.bar_chart(last30.groupby("category")["revenue"].sum())
 
 # ---------- AI assistant ----------
-client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+client = genai.Client(vertexai=True, api_key=st.secrets["GEMINI_API_KEY"])
 
 
 def build_context(data, end):
