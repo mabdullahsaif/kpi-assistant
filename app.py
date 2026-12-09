@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from google import genai
 
-MODEL = "gemini-3.6-flash"
+MODEL = "gemini-2.5-flash"
 
 st.set_page_config(page_title="KPI Dashboard with AI Assistant", layout="wide")
 st.title("Store KPI Dashboard with AI Assistant")
