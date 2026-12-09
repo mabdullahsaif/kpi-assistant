@@ -1,13 +1,14 @@
 import streamlit as st
 import pandas as pd
-from google import genai
+from openai import OpenAI
 
-MODEL = "gemini-2.5-flash"
+MODEL = "openrouter/free"
 
 st.set_page_config(page_title="KPI Dashboard with AI Assistant", layout="wide")
 st.title("Store KPI Dashboard with AI Assistant")
 
-df = pd.read_csv("sales_data.csv", parse_dates=["date"])
+df_all = pd.read_csv("sales_data.csv", parse_dates=["date"])
+df = df_all.copy()
 yesterday = df["date"].max()
 
 region = st.sidebar.selectbox("Region", ["All"] + sorted(df["region"].unique()))
@@ -33,7 +34,10 @@ st.subheader("Revenue by category")
 st.bar_chart(last30.groupby("category")["revenue"].sum())
 
 # ---------- AI assistant ----------
-client = genai.Client(vertexai=True, api_key=st.secrets["GEMINI_API_KEY"])
+client = OpenAI(
+    api_key=st.secrets["OPENROUTER_API_KEY"],
+    base_url="https://openrouter.ai/api/v1",
+)
 
 
 def build_context(data, end):
@@ -41,6 +45,7 @@ def build_context(data, end):
     week = data[data["date"] > end - pd.Timedelta(days=7)]
     prev = data[(data["date"] <= end - pd.Timedelta(days=7)) &
                 (data["date"] > end - pd.Timedelta(days=14))]
+    all30 = df_all[df_all["date"] > end - pd.Timedelta(days=30)]
     return (
         f"Selected region: {region}\n"
         f"Latest date: {end.date()}\n"
@@ -49,12 +54,10 @@ def build_context(data, end):
         f"Revenue previous week (days 8 to 14): {prev['revenue'].sum():.2f} EUR\n"
         f"Revenue by category, last 30 days:\n"
         f"{last30.groupby('category')['revenue'].sum().to_string()}\n"
-        f"Revenue by region, last 30 days:\n"
-        f"{df_all[df_all['date'] > end - pd.Timedelta(days=30)].groupby('region')['revenue'].sum().to_string()}"
+        f"Revenue by region, last 30 days (all regions):\n"
+        f"{all30.groupby('region')['revenue'].sum().to_string()}"
     )
 
-
-df_all = pd.read_csv("sales_data.csv", parse_dates=["date"])
 
 st.subheader("AI Assistant")
 if "messages" not in st.session_state:
@@ -70,16 +73,17 @@ if question:
     with st.chat_message("user"):
         st.markdown(question)
 
-    history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages)
-    prompt = (
+    system = (
         "You are a sales assistant for a store manager. "
         "Answer only with the data below. Be short and clear.\n\n"
         + build_context(df, yesterday)
-        + "\n\nChat so far:\n" + history
     )
     try:
-        response = client.models.generate_content(model=MODEL, contents=prompt)
-        answer = response.text
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=[{"role": "system", "content": system}] + st.session_state.messages,
+        )
+        answer = response.choices[0].message.content
     except Exception as e:
         answer = f"Error: {e}"
 
